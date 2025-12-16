@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF Wizard | Conversor Completo de PDFs e Imagens</title>
+<meta name="description" content="PDF Wizard: Converta textos em PDF, múltiplas imagens em PDF e PDFs em imagens online. Rápido, fácil e totalmente gratuito.">
+<meta name="keywords" content="conversor de pdf, texto para pdf, imagem para pdf, pdf para imagem, pdf online, pdf wizard">
+<link rel="icon" href="https://img.icons8.com/ios-filled/50/000000/pdf.png">
+<!-- Bibliotecas -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+body {margin:0;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;background: linear-gradient(135deg,#fceabb,#f8b500);display:flex;flex-direction:column;min-height:100vh;color:#333;}
+header {padding:2rem;text-align:center;background: rgba(255,255,255,0.25);backdrop-filter: blur(8px);border-bottom:2px solid #fff;}
+header h1 {margin:0;font-size:2rem;color:#222;}
+main {flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2rem;}
+.container {background: rgba(255,255,255,0.95);padding:2rem;border-radius:15px;box-shadow:0 10px 25px rgba(0,0,0,0.2);max-width:600px;width:100%;text-align:center;}
+.tab-buttons {display:flex;justify-content:center;margin-bottom:1rem;}
+.tab-buttons button {flex:1;padding:0.7rem;margin:0 0.2rem;border:none;border-radius:8px;background:#ff6f61;color:#fff;cursor:pointer;transition:0.3s;}
+.tab-buttons button.active {background:#ff4f41;}
+.tab-content {display:none;}
+.tab-content.active {display:block;}
+input, textarea {width:100%;padding:0.7rem;margin-top:0.5rem;font-size:1rem;border-radius:5px;border:1px solid #ccc;}
+button.convert {margin-top:1rem;background:#2196F3;color:#fff;border:none;border-radius:8px;padding:0.7rem 1.5rem;cursor:pointer;transition:0.3s;}
+button.convert:hover {background:#1976D2;}
+#progress-container {width:100%;background:#ddd;border-radius:5px;margin-top:1rem;display:none;}
+#progress-bar {width:0%;height:20px;background:#4caf50;border-radius:5px;}
+.ad-placeholder {background:#e0e0e0;color:#555;padding:0.5rem;margin:1rem 0;border-radius:8px;font-size:0.9rem;text-align:center;font-family:monospace;}
+footer {text-align:center;padding:1rem;background: rgba(255,255,255,0.25);font-size:0.9rem;}
+a {color:#222;text-decoration:underline;}
+canvas {max-width:100%; margin-top:1rem;}
+.image-result {margin-top:1rem; display:flex; flex-wrap:wrap; justify-content:center; gap:10px;}
+.image-result canvas {border:1px solid #ccc; border-radius:5px;}
+</style>
+</head>
+<body>
+<header>
+<h1>PDF Wizard</h1>
+<p>Converta textos e imagens em PDFs e PDFs em imagens facilmente</p>
+</header>
+
+<div class="ad-placeholder">XXXXXXXXXX</div>
+
+<main>
+<div class="container">
+
+<!-- Abas -->
+<div class="tab-buttons">
+  <button class="active" onclick="abrirAba('texto-pdf')">Texto → PDF</button>
+  <button onclick="abrirAba('img-pdf')">Imagens → PDF</button>
+  <button onclick="abrirAba('pdf-img')">PDF → Imagens</button>
+</div>
+
+<!-- Aba Texto → PDF -->
+<div id="texto-pdf" class="tab-content active">
+<h3>Texto → PDF</h3>
+<textarea id="texto-input" rows="6" placeholder="Digite ou cole seu texto aqui..."></textarea>
+<button class="convert" onclick="textoParaPDF()">Gerar PDF</button>
+</div>
+
+<!-- Aba Imagens → PDF -->
+<div id="img-pdf" class="tab-content">
+<h3>Imagens → PDF</h3>
+<input type="file" id="img-input" accept="image/*" multiple>
+<div id="progress-container"><div id="progress-bar"></div></div>
+<button class="convert" id="baixar-img-pdf" style="display:none;" onclick="baixarPDF()">Baixar PDF</button>
+</div>
+
+<!-- Aba PDF → Imagens -->
+<div id="pdf-img" class="tab-content">
+<h3>PDF → Imagens (PNG)</h3>
+<input type="file" id="pdf-input" accept="application/pdf">
+<button class="convert" onclick="converterPDFParaImagens()">Converter PDF</button>
+<div id="progress-container-pdf-img"><div id="progress-bar-pdf-img"></div></div>
+<button class="convert" id="baixar-pdf-img" style="display:none;">Baixar todas as imagens</button>
+<div class="image-result" id="pdf-images"></div>
+</div>
+
+<div class="ad-placeholder">XXXXXXXXXX</div>
+</div>
+</main>
+
+<footer>
+<p>© 2025 PDF Wizard | <a href="#privacidade">Política de Privacidade</a></p>
+<p id="privacidade"><strong>Política de Privacidade:</strong> Todo processamento é feito localmente no navegador. Nenhum dado é enviado a servidores externos.</p>
+</footer>
+
+<script>
+const { jsPDF } = window.jspdf;
+
+// Abas
+function abrirAba(abaId){
+  document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+  document.querySelectorAll('.tab-buttons button').forEach(b=>b.classList.remove('active'));
+  document.getElementById(abaId).classList.add('active');
+  document.querySelector(`.tab-buttons button[onclick*="${abaId}"]`).classList.add('active');
+}
+
+// Texto → PDF
+function textoParaPDF(){
+  const texto = document.getElementById('texto-input').value.trim();
+  if(!texto){ alert("Digite algum texto!"); return; }
+  const doc = new jsPDF();
+  const linhas = doc.splitTextToSize(texto,180);
+  doc.text(linhas,15,20);
+  doc.save('texto.pdf');
+}
+
+// Imagens → PDF
+let imgPDFDoc;
+let imagens = [];
+
+document.getElementById('img-input').addEventListener('change', async function(e){
+  imagens = Array.from(e.target.files);
+  if(imagens.length>0){
+    document.getElementById('progress-container').style.display='block';
+    document.getElementById('progress-bar').style.width='0%';
+    gerarPDFDeImagens(imagens);
+  }
+});
+
+async function gerarPDFDeImagens(files){
+  imgPDFDoc = new jsPDF();
+  const progressBar = document.getElementById('progress-bar');
+  for(let i=0;i<files.length;i++){
+    await new Promise(resolve=>{
+      const reader = new FileReader();
+      reader.onload=function(ev){
+        const img = new Image();
+        img.onload=function(){
+          const ratio = img.width / img.height;
+          const pdfWidth = 180;
+          const pdfHeight = pdfWidth / ratio;
+          if(i>0) imgPDFDoc.addPage();
+          imgPDFDoc.addImage(img,'PNG',15,20,pdfWidth,pdfHeight);
+          progressBar.style.width = `${Math.round(((i+1)/files.length)*100)}%`;
+          resolve();
+        }
+        img.src = ev.target.result;
+      }
+      reader.readAsDataURL(files[i]);
+    });
+  }
+  document.getElementById('baixar-img-pdf').style.display='inline-block';
+}
+
+function baixarPDF(){
+  if(imgPDFDoc) imgPDFDoc.save('imagens.pdf');
+}
+
+// PDF → Imagens
+function converterPDFParaImagens(){
+  const file = document.getElementById('pdf-input').files[0];
+  if(!file){ alert("Escolha um PDF!"); return; }
+
+  const reader = new FileReader();
+  const container = document.getElementById('pdf-images');
+  container.innerHTML='';
+  const progressContainer = document.getElementById('progress-container-pdf-img');
+  const progressBar = document.getElementById('progress-bar-pdf-img');
+  const downloadBtn = document.getElementById('baixar-pdf-img');
+  progressContainer.style.display='block';
+  progressBar.style.width='0%';
+  downloadBtn.style.display='none';
+
+  reader.onload = function(e){
+    const typedarray = new Uint8Array(e.target.result);
+    pdfjsLib.getDocument(typedarray).promise.then(async pdf=>{
+      const zip = new JSZip();
+      for(let i=1;i<=pdf.numPages;i++){
+        const page = await pdf.getPage(i);
+        const viewport = page.getViewport({scale:2});
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({canvasContext:canvas.getContext('2d'),viewport:viewport}).promise;
+        container.appendChild(canvas);
+
+        // Adiciona imagem ao ZIP
+        const dataURL = canvas.toDataURL('image/png');
+        const imgData = dataURL.split(',')[1];
+        zip.file(`pagina-${i}.png`, imgData, {base64:true});
+
+        progressBar.style.width = `${Math.round((i/pdf.numPages)*100)}%`;
+      }
+
+      // Botão de download do ZIP
+      downloadBtn.style.display='inline-block';
+      downloadBtn.onclick = async () => {
+        const content = await zip.generateAsync({type:"blob"});
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(content);
+        link.download = 'pdf-imagens.zip';
+        link.click();
+      };
+    });
+  }
+  reader.readAsArrayBuffer(file);
+}
+</script>
+</body>
+</html>
